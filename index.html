@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Hierarchy Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div>
+      <h1>Memory Hierarchy Simulator</h1>
+      <p>Follow each address through the TLB, the page table, the cache and main memory.</p>
+    </div>
+    <p class="course">CSE 211 Computer Architecture project</p>
+  </header>
+
+  <nav class="toolbar" aria-label="Simulator controls">
+    <div class="tool-group">
+      <label for="presetSelect">Workload</label>
+      <select id="presetSelect"></select>
+      <button id="loadBtn" class="primary">Load trace</button>
+    </div>
+    <div class="tool-group">
+      <button id="stepBtn" title="Keyboard shortcut: S">Step one access</button>
+      <button id="runBtn">Run</button>
+      <label for="speedSelect" class="sr-only">Run speed</label>
+      <select id="speedSelect">
+        <option value="1">1 access/s</option>
+        <option value="2" selected>2 accesses/s</option>
+        <option value="6">6 accesses/s</option>
+      </select>
+      <button id="finishBtn">Run to end</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <dl class="stats">
+      <div><dt>Access</dt><dd id="statAccess">0</dd></div>
+      <div><dt>TLB hits</dt><dd id="statTlb">–</dd></div>
+      <div><dt>Page faults</dt><dd id="statFaults">0</dd></div>
+      <div><dt>Cache hits</dt><dd id="statCache">–</dd></div>
+      <div><dt>Avg time</dt><dd id="statTime">–</dd></div>
+    </dl>
+  </nav>
+
+  <p id="statusBar" class="status" role="status" aria-live="polite"></p>
+
+  <main class="page">
+    <div class="row-top">
+      <div class="col">
+        <section class="panel" aria-labelledby="traceTitle">
+          <div class="panel-head">
+            <h2 id="traceTitle">Address trace</h2>
+            <span class="hint">Page numbers or addresses</span>
+          </div>
+          <div class="pages-input">
+            <label for="pagesInput" class="field-label">Page numbers (reference string)</label>
+            <input type="text" id="pagesInput" placeholder="1 2 3 4 5 2 4 1 7 9 5" autocomplete="off" spellcheck="false">
+            <button id="pagesBtn" type="button">Find hits and misses</button>
+            <ul id="pagesErrors" class="errors"></ul>
+            <div id="pagesResult" class="pages-result" aria-live="polite"></div>
+          </div>
+          <label for="trace" class="field-label">Or addresses, one per line: R or W, then the address</label>
+          <textarea id="trace" spellcheck="false" autocomplete="off"></textarea>
+          <ul id="errorList" class="errors"></ul>
+          <p class="hint">Addresses are 12-bit virtual addresses, 0x000 to 0xFFF. <code>#</code> starts a comment.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="settingsTitle">
+          <div class="panel-head">
+            <h2 id="settingsTitle">Settings</h2>
+            <span class="hint">Changes restart the run</span>
+          </div>
+          <form id="settings" class="settings" onsubmit="return false">
+            <fieldset>
+              <legend>Virtual memory</legend>
+              <label>Page size <select id="cfgPageSize"></select></label>
+              <label>Frames in main memory <select id="cfgFrames"></select></label>
+              <label>Page replacement <select id="cfgPagePolicy"></select></label>
+              <label>TLB entries <select id="cfgTlb"></select></label>
+            </fieldset>
+            <fieldset>
+              <legend>Cache</legend>
+              <label>Cache size <select id="cfgCacheSize"></select></label>
+              <label>Block size <select id="cfgBlockSize"></select></label>
+              <label>Mapping <select id="cfgWays"></select></label>
+              <label>Replacement <select id="cfgCachePolicy"></select></label>
+              <label>Write policy <select id="cfgWritePolicy"></select></label>
+            </fieldset>
+            <fieldset>
+              <legend>Access times (ns)</legend>
+              <label>TLB <input type="number" id="cfgTTLB" min="0" step="1"></label>
+              <label>Cache <input type="number" id="cfgTCache" min="0" step="1"></label>
+              <label>Main memory <input type="number" id="cfgTMem" min="0" step="1"></label>
+              <label>Disk (page fault) <input type="number" id="cfgTDisk" min="0" step="1000"></label>
+            </fieldset>
+          </form>
+          <ul id="configErrors" class="errors"></ul>
+          <div class="geometry" id="geometry"></div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="pathTitle">
+        <div class="panel-head">
+          <h2 id="pathTitle">Address path</h2>
+          <span class="hint" id="pathLabel">No access yet</span>
+        </div>
+        <div id="path" class="path"></div>
+      </section>
+
+      <div class="col">
+        <section class="panel" aria-labelledby="tlbTitle">
+          <div class="panel-head">
+            <h2 id="tlbTitle">TLB</h2>
+            <span class="hint" id="tlbHint">Fully associative, LRU</span>
+          </div>
+          <div class="table-wrap"><table class="grid" id="tlbTable"></table></div>
+        </section>
+        <section class="panel" aria-labelledby="ptTitle">
+          <div class="panel-head">
+            <h2 id="ptTitle">Page table</h2>
+            <span class="hint" id="ptHint"></span>
+          </div>
+          <div class="table-wrap pt-wrap" id="ptWrap"><table class="grid" id="ptTable"></table></div>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="cacheTitle">
+      <div class="panel-head">
+        <h2 id="cacheTitle">Cache</h2>
+        <span class="hint" id="cacheHint"></span>
+      </div>
+      <div class="cache-wrap" id="cacheWrap"><div class="cache-grid" id="cacheGrid"></div></div>
+    </section>
+
+    <section class="panel" aria-labelledby="framesTitle">
+      <div class="panel-head">
+        <h2 id="framesTitle">Page frames over time</h2>
+        <span class="hint" id="framesHint">Which page is in each frame after every access</span>
+      </div>
+      <div class="table-wrap frames-wrap" id="framesWrap"><table class="frames" id="framesTable"></table></div>
+    </section>
+
+    <div class="row-bottom">
+      <section class="panel" aria-labelledby="perfTitle">
+        <div class="panel-head">
+          <h2 id="perfTitle">Performance</h2>
+          <span class="hint">Formulas from lecture 18</span>
+        </div>
+        <div id="perf"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="cmpTitle">
+        <div class="panel-head">
+          <h2 id="cmpTitle">Compare policies</h2>
+          <span class="hint">The whole trace, run again with each choice</span>
+        </div>
+        <div id="compare"></div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="histTitle">
+      <div class="panel-head">
+        <h2 id="histTitle">Access history</h2>
+      </div>
+      <div class="table-wrap hist-wrap" id="histWrap"><table class="grid hist" id="histTable"></table></div>
+    </section>
+  </main>
+
+  <p class="footnote">Model: 12-bit virtual addresses, one page table, a fully associative TLB with LRU replacement and a
+    physically addressed cache with write-allocate. When a page is replaced, its TLB entry and cache blocks are removed
+    (changed blocks are written back first). Reference: M. Morris Mano, Computer System Architecture, chapter 12
+    (memory organization).</p>
+
+  <script src="js/engine.js"></script>
+  <script src="js/programs.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
