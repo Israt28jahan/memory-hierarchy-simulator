@@ -13,13 +13,65 @@ page faults, and it calculates the average access time with the formulas from le
 
 Course: CSE 211 Computer Architecture, Green University of Bangladesh.
 
+![The simulator mid-run: address fields, TLB, page table, cache and the performance panel](screenshot.png)
+
+## 🎯 The problem this solves
+
+Memory hierarchy is taught as a stack of definitions — TLB, page table, cache, page
+fault, Belady's anomaly — and it is easy to pass an exam on it without ever seeing one
+address travel through the whole thing. The diagrams in the book are static, and working
+an example by hand takes a page of paper per access.
+
+This simulator makes the invisible part visible. You give it an address, it shows the
+binary split into page number and offset, tells you whether the TLB hit, whether the page
+was in memory, which page it evicted and why, which cache set it landed in, and what the
+access cost in nanoseconds. Change one setting — more frames, a different replacement
+policy, write-back instead of write-through — and watch every number move. Belady's
+anomaly stops being a surprising sentence and becomes something you can reproduce in
+two clicks.
+
+## ✨ Features
+
+- **Full path of one access:** virtual address → TLB → page table → physical address → cache → main memory
+- **Binary address breakdown** at every level: page number and offset, frame number, cache tag, set index and byte offset
+- **Three page replacement policies** — FIFO, LRU and OPT — with a side-by-side comparison for 1 to 8 frames
+- **Configurable cache**: size, block size, direct / 2-way / 4-way / 8-way / fully associative mapping, LRU or FIFO replacement
+- **Write-back and write-through** policies, with dirty-block tracking and a count of actual memory writes
+- **Page reference string tool**: type `1 2 3 4 5 2 4 1 7 9 5` and get the faults, hits and hit ratio of all three policies
+- **Seven ready-made workloads** covering locality, conflict misses, row vs column traversal and Belady's anomaly
+- **Access time calculated with the lecture 18 formulas**, shown with this run's own numbers
+- **Step, run and run-to-end** controls, plus a full access history
+- **53 automated tests** checking the engine against the textbook's published results
+
+## 🧰 Built with
+
+| Technology | Why it is here |
+| --- | --- |
+| **Vanilla JavaScript (ES6)** | The whole simulation engine, with no framework |
+| **HTML5 & CSS3** | Layout and the colour coding of hits, misses and faults |
+| **Node.js** | Only to run the test suite — the simulator itself needs no Node |
+
+## 📦 Dependencies
+
+**None.** There is no `package.json`, no build step and no install. The simulator is three
+JavaScript files, one HTML file and one stylesheet, and it runs from the file system in any
+modern browser. The only optional requirement is [Node.js](https://nodejs.org), and only if
+you want to run the test suite.
+
 ## How to run
 
-1. Extract the zip file.
-2. Open the folder `3-memory-hierarchy-simulator`.
-3. Double-click `index.html`. It opens in Chrome, Edge or Firefox.
+**Online —** open the live demo: https://israt28jahan.github.io/memory-hierarchy-simulator/
 
-No installation, internet or server is needed.
+**On your own machine —**
+
+```bash
+git clone https://github.com/Israt28jahan/memory-hierarchy-simulator.git
+cd memory-hierarchy-simulator
+```
+
+Then double-click `index.html`, or drag it into Chrome, Edge or Firefox.
+
+No installation, build step, server or internet connection is needed.
 
 ## How to use
 
@@ -94,7 +146,7 @@ The simulator's measured average time per access always equals translation time 
 ## File structure
 
 ```
-3-memory-hierarchy-simulator/
+memory-hierarchy-simulator/
 ├── index.html        page layout
 ├── style.css         design
 ├── js/engine.js      address split, TLB, page table, FIFO/LRU/OPT, cache, timing, page numbers to trace
@@ -130,3 +182,47 @@ Reference: M. Morris Mano, *Computer System Architecture*, 3rd edition, chapter 
 |---|---|---|
 | `Memory-Hierarchy-Simulator-Documentation.pdf` | Course submission | English |
 | `Memory-Hierarchy-Simulator-Bangla.pdf` | Explaining it to classmates | Bangla |
+
+
+## 🤔 Why these technologies
+
+| Choice | Reason |
+| --- | --- |
+| **No framework** | The point of the project is the simulation, not the tooling. Plain JavaScript keeps the engine readable to a classmate who has only done one JS course, and it means the file opens and runs forever — no install that breaks in six months. |
+| **Engine separate from the interface** | `js/engine.js` has no DOM code at all, so the same functions that draw the tables can be called straight from `tests/test.js`. That split is the only reason 53 automated tests were possible. |
+| **Node only for tests** | Keeping Node out of the simulator means a teacher can mark it by double-clicking a file. |
+| **GitHub Pages** | A static site needs no server, so the live demo costs nothing and never sleeps. |
+
+## 🧗 Challenges I faced
+
+**Belady's anomaly looked like my bug.** FIFO gave 9 page faults with 3 frames and 10
+with 4 — more memory, more faults. I rewrote the replacement logic twice before finding
+the same numbers in the textbook. It is a real property of FIFO, not a mistake. That is
+when I decided the project needed tests against published results rather than against my
+own expectations.
+
+**OPT has to see the future.** FIFO and LRU only look backwards, so they fit a loop that
+processes one access at a time. OPT replaces the page that will not be needed for the
+longest time, which means the engine must be handed the whole trace up front and know how
+far along it is. Restructuring for that changed the shape of the engine.
+
+**Eviction has consequences elsewhere.** When a page is replaced, its TLB entry is stale
+and its cache blocks are stale too — and a dirty cache block has to be written back to
+main memory *before* the page leaves. My first version evicted the page and left the TLB
+and cache untouched, so later accesses reported hits on pages that were no longer in
+memory. Finding it meant tracing one address by hand on paper against the simulator's
+output.
+
+**Making the timing match the formula.** The measured average access time and the lecture
+18 formula disagreed until I realised I was forgetting the address translation time on a
+TLB miss. Now the simulator asserts the two agree on every run.
+
+## 🔗 Links
+
+| | |
+| --- | --- |
+| 🚀 Live demo | https://israt28jahan.github.io/memory-hierarchy-simulator/ |
+| 📄 Documentation (English) | [`docs/Memory-Hierarchy-Simulator-Documentation.pdf`](docs/Memory-Hierarchy-Simulator-Documentation.pdf) |
+| 📄 Documentation (Bangla) | [`docs/Memory-Hierarchy-Simulator-Bangla.pdf`](docs/Memory-Hierarchy-Simulator-Bangla.pdf) |
+| 🌐 Portfolio case study | https://israt28jahan.github.io/portfolio/projects/memory-hierarchy-simulator.html |
+| 👤 Author | [Israt Jahan](https://github.com/Israt28jahan) · [LinkedIn](https://www.linkedin.com/in/israt-jahan-ml) |
